@@ -47,6 +47,8 @@ public static class AutoGainLimiter
         worst += Math.Max(0, engine.TrebleDb) * ShelfOverlapWithBands;
         // The clarity presence peak / air shelf sit fully on top of whatever band is boosted at their frequency.
         worst += ClaritySettings.WorstCaseBoostDb(engine.Clarity?.Amount ?? 0);
+        // The 3D surround subwoofer/tweeter shelves sit at the ends of the range, on top of the bands there.
+        if (engine.Surround is { } surround) worst += SpatialPlan.SpeakerBoostDb(surround);
         worst += engine.PreampDb;
         worst += double.IsFinite(externalGainDb) ? externalGainDb : 0;
 

@@ -75,8 +75,8 @@ public class AutoGainLimiterTests
     public void TotalTrimDb_includes_the_speaker_widening_trim_even_with_the_equalizer_off()
     {
         var engine = new EqEngine { EnableEqualizer = false, Limiter = new LimiterSettings { CeilingDb = 0 } };
-        engine.Surround.Mode = SurroundMode.Speakers;
-        engine.Surround.Amount = 1.0;
+        engine.Surround.Mode = SurroundMode.Off;
+        engine.Surround.Width = 1.0; // spatial stereo works with 3D off and with the EQ bypassed
 
         double trim = EqualizerApoConfigGenerator.TotalTrimDb(engine);
 

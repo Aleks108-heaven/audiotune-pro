@@ -58,14 +58,16 @@ public sealed class EqualizerApoInstallService
         return configDir is null ? null : Path.Combine(configDir, IncludeFileName);
     }
 
-    /// <summary>Extra Preamp gain and plugin lines in the user's own config (see <see cref="ExternalApoConfig"/>).</summary>
-    public ExternalConfigInfo ScanExternalConfig()
+    /// <summary>Equalizer APO's main config.txt, or null when it is not installed.</summary>
+    public string? GetMainConfigPath()
     {
         var configDir = GetConfigDirectory();
-        return configDir is null
-            ? ExternalConfigInfo.None
-            : ExternalApoConfig.Scan(Path.Combine(configDir, "config.txt"));
+        return configDir is null ? null : Path.Combine(configDir, "config.txt");
     }
+
+    /// <summary>Extra Preamp gain, filters and plugin lines in the user's own config (see <see cref="ExternalApoConfig"/>).</summary>
+    public ExternalConfigInfo ScanExternalConfig() =>
+        GetMainConfigPath() is { } path ? ExternalApoConfig.Scan(path) : ExternalConfigInfo.None;
 
     /// <summary>
     /// Writes the rendered EQ snippet to AudioTune Pro's own include file and makes

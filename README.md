@@ -2,8 +2,8 @@
 
 A system-wide equalizer for Windows 11: a 10-, 15- or 31-band graphic EQ, bass/treble
 shelving, clarity controls (a low-mid cut / speech-presence / air curve and a low-cut filter),
-3D surround (speaker widening and headphone crossfeed/HRTF),
-clipping-protection limiter, a system volume slider, and presets tuned for the ASUS
+3D surround with a virtual speaker layout (front, center, rear, subwoofer, tweeters), spatial stereo,
+clipping-protection limiter, a system volume slider with per-app volume, and presets tuned for the ASUS
 Vivobook's built-in speakers and headphone output.
 
 ## How it works
@@ -26,7 +26,12 @@ polished control surface:
 AudioTune Pro never edits your `config.txt` filter definitions directly — it
 writes its own `AudioTunePro.txt` include file and adds a single `Include:`
 line to `config.txt`, so it can coexist with any other Equalizer APO setup
-you already have.
+you already have. If the rest of `config.txt` changes the sound on top of it
+(for example Equalizer APO's stock `Preamp:` line and `Include: example.txt`
+bass boost), a banner says so and offers **Turn them off**: those lines are
+commented out (never deleted), a backup is saved as
+`config.txt.audiotunepro-backup`, and **Turn back on** in the Limiter section
+restores them.
 
 ## Prerequisites
 
@@ -232,20 +237,34 @@ no secrets: until you add them (Settings → Environments) the installer is unsi
 - **3D surround**, chosen automatically for your output device (or forced
   manually). All of it runs inside Equalizer APO, chosen to be as light on the
   CPU as it allows:
-  - **Speakers**: stereo widening as a plain 2x2 gain matrix (no filters, no
-    delay, near-zero CPU). The master preamp is trimmed by up to ~5 dB at full
-    strength so out-of-phase material can't clip, so widening sounds slightly
-    quieter. The trim only applies while Auto-gain protection is on.
-  - **Headphones**: crossfeed (each ear also hears the opposite channel,
-    low-passed at 700 Hz and delayed 0.27 ms), which keeps mono level
-    unchanged. Cost: two biquads and a short delay.
+  - **Intensity** (a knob) scales the whole effect. Both modes build a small virtual room
+    (`SpatialPlan.cs`): **rear speakers** are the side signal (what differs between left and right), 12 ms
+    (speakers) or 18 ms (headphones) late and low-passed at 5 kHz, added to L and subtracted from R; the
+    front sound is a 2x2 mid/side matrix. Cost: one short delay, one biquad and a few multiplies.
+  - **Speakers**: rear speakers plus up to x1.25 extra widening at full intensity.
+  - **Headphones**: rear speakers plus crossfeed (each ear also hears the opposite channel,
+    low-passed at 700 Hz and delayed 0.27 ms), so the sound sits outside the head. Crossfeed alone
+    (the old behaviour) narrows the stereo image, which is why 3D used to sound unclear on headphones.
+  - **Speaker layout** (a sheet with the listener in the middle): front left/right (−12..0 dB), center
+    (voices; −12..+6 dB), rear speakers (0..100 %), subwoofer (a low shelf at 80 Hz, −12..+9 dB) and
+    tweeters (a high shelf at 9 kHz, −9..+9 dB). Subwoofer and tweeters are drawn on the response curve
+    and bypassed with the rest of the EQ.
+  - Every gain here is counted by Auto-gain protection: the preamp is trimmed by the matrix's proven
+    worst case (`SpatialPlan.PeakGain`, checked numerically by the tests) plus any subwoofer/tweeter boost.
   - **Headphones + HRTF file**: no longer selectable in the app (see "HRTF impulse response" above).
   - **Auto** reads the default output's form factor (speakers / headphones /
     headset) via Windows Core Audio and switches when you plug in a jack or
     change device. It is event-driven, with no polling. Off / Speakers /
     Headphones override it.
+- **Spatial stereo** (a knob): mid/side widening up to x1.8 that works with 3D surround off too.
 - **System volume slider** for the current playback device, kept in sync
-  with the Windows volume.
+  with the Windows volume, and **App volume** (the mixer button beside it): one slider and mute per
+  program playing sound. These are the Windows mixer's own per-app session volumes (the same as the
+  Volume Mixer), read only while the popover is open; program names come from the program's .exe
+  description, read with the least process access Windows has.
+- **Dolby**: if the PC maker installed Dolby's audio processing, the 3D section says so and opens Dolby
+  Access. Dolby offers no API for other programs, so AudioTune Pro never talks to its service; turn
+  Dolby's own virtualizer off while 3D surround is on so the effect is not applied twice.
 - **Clipping-protection limiter** ("Auto-gain protection"): since Equalizer
   APO has no built-in lookahead/brickwall limiter, AudioTune Pro estimates
   the worst-case constructive peak your curve could produce (accounting for
@@ -349,9 +368,11 @@ applied via `SystemParameters.FocusVisualStyleKey`.
   at something that could stall it. This is re-checked on every apply. It narrows the risk but cannot remove it:
   the file lives in a folder the user (and any program running as the user) can write, and could be swapped after
   the check.
-- **The rest of your Equalizer APO config is read (never changed):** `Preamp:` lines in `config.txt` (and files it
-  includes from the same folder) are added to the limiter's estimate, and a `VSTPlugin:` line (third-party code loaded
-  into the Windows audio service) is called out in the Limiter section.
+- **The rest of your Equalizer APO config is read, and changed only when you ask:** `Preamp:` lines and enabled
+  filters (`Filter`, `GraphicEQ`; their positive gains are summed as an upper bound) in `config.txt` and the files it
+  includes from the same folder are added to the limiter's estimate, and a `VSTPlugin:` line (third-party code loaded
+  into the Windows audio service) is called out. All of it is stated in a banner; **Turn them off** comments those
+  lines out with a reversible marker after saving a backup.
 - **Diagnostics:** errors are written to `%AppData%\AudioTunePro\logs\app.log` (capped at 256 KB, rolls to
   `app.log.1`; startup failures go to `startup-error.log`). Logs contain exception text and file paths, no audio or
   personal data, and never leave the PC. Unhandled errors on the UI thread are logged and the app keeps running.
@@ -481,11 +502,15 @@ User settings and custom presets are stored as JSON under
   response peaks at about +12.4 dB (Bass +6: 3.0 dB against 6.2 dB). The same holds for a shelf plus a boosted outer
   band. Found by comparing the estimate with the new response model; not changed, because making it exact would make
   Bass- or Treble-boosted settings noticeably quieter. The Clarity filters are budgeted exactly.
-- Surround config lines (notably the `AUX0`/`AUX1` crossfeed channels and the
-  4-channel HRTF order) follow Equalizer APO's documented syntax but were not
-  verified against every APO version; Equalizer APO's Editor flags syntax errors.
+- Surround config lines (the `AUX0`/`AUX1` crossfeed and `AUX2` rear channels, `Copy:` with negative
+  coefficients written as `+-`, `Delay: n ms`) were checked against Equalizer APO's source (`CopyFilter`,
+  `FilterEngine`, `FilterConfiguration`, `DelayFilterFactory`): new `Copy:` targets become extra channels,
+  are zeroed every block and are never sent to the device. They were not run through a live Equalizer APO
+  (that would change the sound of the PC they were written on); Equalizer APO's Editor flags syntax errors.
+- Not possible inside Equalizer APO without third-party VST plugins: pitch shifting and a true
+  night mode (dynamic-range compression). AudioTune Pro does not load plugins.
 - Auto detection relies on the driver reporting the endpoint form factor;
   if a device is misclassified, choose Speakers or Headphones manually.
 - The level meter reflects the *pre-EQ* system mix (WASAPI loopback on the
   default render device), not Equalizer APO's post-processing output, so it cannot show clipping the EQ adds.
-  Keep Auto-gain protection on for that; the limiter now includes `Preamp:` lines from the rest of `config.txt`.
+  Keep Auto-gain protection on for that; the limiter now includes `Preamp:` lines and filter boosts from the rest of `config.txt`.

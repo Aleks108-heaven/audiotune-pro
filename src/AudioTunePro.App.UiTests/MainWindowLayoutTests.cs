@@ -62,6 +62,48 @@ public sealed class MainWindowLayoutTests
         Assert.Empty(errors);
     }
 
+    /// <summary>
+    /// The banner for other Equalizer APO settings playing on top of ours (the stock Preamp and example.txt bass boost),
+    /// at the smallest window, where its text has the least room: it renders, stays inside the window and keeps its
+    /// button whole; the "turn back on" row in the sidebar renders too.
+    /// </summary>
+    [Theory]
+    [InlineData(MainWindowHarness.DefaultWidth, MainWindowHarness.DefaultHeight)]
+    [InlineData(MainWindowHarness.MinimumWidth, MainWindowHarness.MinimumHeight)]
+    public void The_other_settings_banner_fits_and_renders_without_binding_errors(double width, double height)
+    {
+        var errors = _wpf.Run(() => MainWindowHarness.CaptureBindingErrors(() =>
+        {
+            var vm = new FakeMainViewModel(15)
+            {
+                ExternalConfigNote = "Other Equalizer APO settings in config.txt play on top of AudioTune Pro: " +
+                                     "Preamp +7.0 dB, 2 filters boosting up to +6.0 dB. Auto-gain protection is off, so this can clip.",
+                CanDisableOtherApoSettings = true,
+                CanRestoreOtherApoSettings = true,
+                RestoreOtherApoSettingsNote = "2 lines of config.txt are turned off by AudioTune Pro.",
+            };
+            var window = MainWindowHarness.Open(vm, width, height);
+            try
+            {
+                MainWindowHarness.Snapshot(window, $"other_settings_{width:0}x{height:0}", width, height);
+                var button = MainWindowHarness.Descendants<Button>(MainWindowHarness.Root(window))
+                    .Single(b => Equals(b.Content, "Turn them off"));
+                var bounds = MainWindowHarness.Bounds(button, window);
+                Assert.True(button.ActualWidth > 0 && button.ActualHeight > 0, "the button was not laid out");
+                Assert.True(bounds.Right <= width + Tolerance, $"button ends at {bounds.Right}, window is {width} wide");
+                // DesiredSize includes the margin; the laid-out button must get all of the rest.
+                var wanted = button.DesiredSize.Width - button.Margin.Left - button.Margin.Right;
+                Assert.True(bounds.Width >= wanted - Tolerance, $"button is squeezed: {bounds.Width} < {wanted}");
+            }
+            finally
+            {
+                MainWindowHarness.Dispose(window);
+            }
+        }));
+
+        Assert.Empty(errors);
+    }
+
     [Theory]
     [MemberData(nameof(BandsAndSizes))]
     public void Readouts_never_overlap_each_other_or_the_faders(int bands, double width, double height)

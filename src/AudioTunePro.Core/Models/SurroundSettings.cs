@@ -61,10 +61,73 @@ public sealed class SurroundSettings
         return p.EndsWith(".wav", StringComparison.OrdinalIgnoreCase);
     }
 
+    /// <summary>
+    /// Spatial stereo: how much wider than the recording the stereo image is made, from 0 (as recorded) to 1
+    /// (side signal x1.8). Independent of <see cref="Mode"/>: it works with 3D surround off too.
+    /// </summary>
+    public double Width { get; set; }
+
+    /// <summary>Levels of the virtual speakers 3D surround places around the listener; unused while 3D is off.</summary>
+    public VirtualSpeakerLayout Layout { get; set; } = new();
+
     public SurroundSettings Clone() => new()
     {
         Mode = Mode,
         Amount = Amount,
         HrtfFilePath = HrtfFilePath,
+        Width = Width,
+        Layout = (Layout ?? new VirtualSpeakerLayout()).Clone(),
     };
+}
+
+/// <summary>
+/// The virtual room 3D surround builds from a stereo signal. Front left/right and center are levels of the
+/// direct sound, the surround pair is a delayed, softened copy of the side signal heard as rear speakers, and the
+/// subwoofer and tweeters are low and high shelves (they are drawn on the response curve like any other filter).
+/// </summary>
+public sealed class VirtualSpeakerLayout
+{
+    public const double MinFrontDb = -12, MaxFrontDb = 0;
+    public const double MinCenterDb = -12, MaxCenterDb = 6;
+    public const double MinSubwooferDb = -12, MaxSubwooferDb = 9;
+    public const double MinTweeterDb = -9, MaxTweeterDb = 9;
+    public const double DefaultSurroundLevel = 0.6;
+
+    public double FrontLeftDb { get; set; }
+    public double FrontRightDb { get; set; }
+
+    /// <summary>Level of what both channels share (voices, solo instruments) against the rest.</summary>
+    public double CenterDb { get; set; }
+
+    /// <summary>Rear (surround) speaker level, 0 (off) to 1; scaled by the 3D intensity.</summary>
+    public double SurroundLevel { get; set; } = DefaultSurroundLevel;
+
+    public double SubwooferDb { get; set; }
+    public double TweeterDb { get; set; }
+
+    public VirtualSpeakerLayout Clone() => (VirtualSpeakerLayout)MemberwiseClone();
+
+    public VirtualSpeakerLayout Sanitized()
+    {
+        static double Fix(double v, double min, double max, double fallback = 0) =>
+            double.IsFinite(v) ? Math.Clamp(v, min, max) : fallback;
+
+        return new VirtualSpeakerLayout
+        {
+            FrontLeftDb = Fix(FrontLeftDb, MinFrontDb, MaxFrontDb),
+            FrontRightDb = Fix(FrontRightDb, MinFrontDb, MaxFrontDb),
+            CenterDb = Fix(CenterDb, MinCenterDb, MaxCenterDb),
+            SurroundLevel = Fix(SurroundLevel, 0, 1, DefaultSurroundLevel),
+            SubwooferDb = Fix(SubwooferDb, MinSubwooferDb, MaxSubwooferDb),
+            TweeterDb = Fix(TweeterDb, MinTweeterDb, MaxTweeterDb),
+        };
+    }
+
+    public bool IsEquivalentTo(VirtualSpeakerLayout other) =>
+        Math.Abs(FrontLeftDb - other.FrontLeftDb) <= 0.001 &&
+        Math.Abs(FrontRightDb - other.FrontRightDb) <= 0.001 &&
+        Math.Abs(CenterDb - other.CenterDb) <= 0.001 &&
+        Math.Abs(SurroundLevel - other.SurroundLevel) <= 0.001 &&
+        Math.Abs(SubwooferDb - other.SubwooferDb) <= 0.001 &&
+        Math.Abs(TweeterDb - other.TweeterDb) <= 0.001;
 }

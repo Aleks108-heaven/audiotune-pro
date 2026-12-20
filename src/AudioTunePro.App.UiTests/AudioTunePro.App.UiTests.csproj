@@ -29,6 +29,7 @@
     <!-- The window under test, copied next to the test assembly and read as text, so the tests always see the file as it is
          in the app project and can never go stale against a copy. -->
     <Content Include="..\AudioTunePro.App\MainWindow.xaml" Link="MainWindow.xaml" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\AudioTunePro.App\Views\AppMixerView.xaml" Link="AppMixerView.xaml" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

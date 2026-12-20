@@ -37,6 +37,11 @@
     <Product>AudioTune Pro</Product>
     <AssemblyTitle>AudioTune Pro — System-Wide Equalizer</AssemblyTitle>
     <Company>AudioTune Pro</Company>
+    <!-- Full version-resource metadata: Windows (file Properties, SmartScreen, Defender) shows these, and a binary with
+         a description, publisher and copyright looks far less like an anonymous dropper to antivirus heuristics. -->
+    <Description>System-wide equalizer, 3D surround and per-app volume for Windows, built on Equalizer APO.</Description>
+    <Copyright>Copyright © 2026 AudioTune Pro</Copyright>
+    <NeutralLanguage>en-US</NeutralLanguage>
     <ApplicationIcon>Assets\icon.ico</ApplicationIcon>
     <!-- Declared so the lock file also covers the win-x64 publish used for the installer. -->
     <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>

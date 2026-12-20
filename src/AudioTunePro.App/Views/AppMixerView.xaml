@@ -1,0 +1,54 @@
+<UserControl x:Class="AudioTunePro.App.Views.AppMixerView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:AudioTunePro.App.ViewModels"
+             Foreground="{StaticResource text-primary}" FontFamily="{StaticResource font-sans}" FontSize="13">
+    <!-- The Apps volume popover: a raised panel (elevation-popover), one row per program with sound. -->
+    <Border Width="340" Margin="8,0,8,12" Padding="16,14" Background="{StaticResource surface-panel}"
+            BorderBrush="{StaticResource border-panel}" BorderThickness="1" CornerRadius="{StaticResource radius-lg}"
+            Effect="{StaticResource elevation-popover}">
+        <StackPanel>
+            <TextBlock Text="APP VOLUME" Style="{StaticResource section-label}" />
+            <TextBlock Style="{StaticResource caption}" TextWrapping="Wrap" Margin="0,4,0,8"
+                       Text="Programs playing sound right now. These are the same volumes as in the Windows Volume Mixer." />
+
+            <TextBlock Style="{StaticResource body}" TextWrapping="Wrap" Margin="0,4,0,4"
+                       Text="No programs are playing sound right now."
+                       Visibility="{Binding IsEmpty, Converter={x:Static vm:BoolToVisibleConverter.Instance}}" />
+
+            <ScrollViewer MaxHeight="360" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <ItemsControl ItemsSource="{Binding Apps}" Focusable="False">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Grid Margin="0,4">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="28" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="48" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+                                <Image Grid.Row="0" Grid.RowSpan="2" Grid.Column="0" Width="20" Height="20" VerticalAlignment="Center"
+                                       HorizontalAlignment="Left" Source="{Binding Icon}"
+                                       Visibility="{Binding HasIcon, Converter={x:Static vm:BoolToVisibleConverter.Instance}}" />
+                                <TextBlock Grid.Row="0" Grid.Column="1" Grid.ColumnSpan="2" Text="{Binding Name}"
+                                           Style="{StaticResource control-label}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}" />
+                                <Slider Grid.Row="1" Grid.Column="1" Style="{StaticResource HSlider}" Minimum="0" Maximum="100"
+                                        SmallChange="1" LargeChange="10" Value="{Binding Volume}"
+                                        AutomationProperties.Name="{Binding Name, StringFormat={}{0} volume}" />
+                                <TextBlock Grid.Row="1" Grid.Column="2" Text="{Binding Volume, StringFormat={}{0:0}%}"
+                                           Style="{StaticResource value-sm}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                <ToggleButton Grid.Row="0" Grid.RowSpan="2" Grid.Column="3" Margin="8,0,0,0" Style="{StaticResource MuteToggle}"
+                                              IsChecked="{Binding IsMuted}" VerticalAlignment="Center"
+                                              AutomationProperties.Name="{Binding Name, StringFormat=Mute {0}}" ToolTip="Mute" />
+                            </Grid>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
+        </StackPanel>
+    </Border>
+</UserControl>

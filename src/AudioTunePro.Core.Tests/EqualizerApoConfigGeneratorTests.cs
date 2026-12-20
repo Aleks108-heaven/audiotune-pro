@@ -116,9 +116,10 @@ public class SurroundConfigTests
     }
 
     [Fact]
-    public void Speakers_emits_matrix_that_is_unity_for_mono_and_trims_for_side_boost()
+    public void Spatial_stereo_alone_is_a_matrix_that_is_unity_for_mono_and_trims_for_side_boost()
     {
-        var engine = With(SurroundMode.Speakers, 1.0);
+        var engine = With(SurroundMode.Off);
+        engine.Surround.Width = 1.0;
         var config = EqualizerApoConfigGenerator.Generate(engine);
 
         Assert.Contains("Copy: L=1.4000*L+-0.4000*R R=1.4000*R+-0.4000*L", config);
@@ -127,13 +128,33 @@ public class SurroundConfigTests
     }
 
     [Fact]
-    public void Headphones_without_hrtf_uses_crossfeed_that_preserves_mono_level()
+    public void Speakers_3D_adds_delayed_rear_speakers_and_a_little_widening()
+    {
+        var engine = With(SurroundMode.Speakers, 1.0);
+        engine.Surround.Layout.SurroundLevel = 0.5;
+        var config = EqualizerApoConfigGenerator.Generate(engine);
+
+        Assert.Contains("Copy: AUX2=0.5*L+-0.5*R", config);
+        Assert.Contains("Channel: AUX2", config);
+        Assert.Contains("Delay: 12 ms", config);
+        Assert.Contains("Filter: ON LP Fc 5000 Hz", config);
+        // width 1.25 (3D at full intensity), center 1: a = 1.125, b = -0.125; rear speakers in opposite phase.
+        Assert.Contains("Copy: L=1.1250*L+-0.1250*R+0.5000*AUX2 R=1.1250*R+-0.1250*L+-0.5000*AUX2", config);
+        Assert.Equal(-20 * Math.Log10(1.25 + 0.5), EqualizerApoConfigGenerator.SurroundTrimDb(engine.Surround), 6);
+    }
+
+    [Fact]
+    public void Headphones_without_hrtf_uses_crossfeed_plus_rear_speakers_that_preserve_mono_level()
     {
         var config = EqualizerApoConfigGenerator.Generate(With(SurroundMode.Headphones));
         Assert.Contains("Copy: AUX0=R AUX1=L", config);
-        Assert.Contains("Delay:", config);
+        Assert.Contains("Delay: 18 ms", config);
         Assert.DoesNotContain("Convolution:", config);
-        Assert.Equal(0.0, EqualizerApoConfigGenerator.SurroundTrimDb(With(SurroundMode.Headphones).Surround));
+        // Crossfeed itself needs no headroom; only the rear speakers do.
+        var noRear = With(SurroundMode.Headphones);
+        noRear.Surround.Layout.SurroundLevel = 0;
+        Assert.Equal(0.0, EqualizerApoConfigGenerator.SurroundTrimDb(noRear.Surround));
+        Assert.DoesNotContain("AUX2", EqualizerApoConfigGenerator.Generate(noRear));
     }
 
     [Fact]
