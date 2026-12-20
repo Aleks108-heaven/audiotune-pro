@@ -137,6 +137,8 @@ public sealed class EqEngine
                Math.Abs(Limiter.CeilingDb - other.Limiter.CeilingDb) <= 0.001 &&
                Surround.Mode == other.Surround.Mode &&
                Math.Abs(Surround.Amount - other.Surround.Amount) <= 0.001 &&
+               Math.Abs(Surround.Width - other.Surround.Width) <= 0.001 &&
+               (Surround.Layout ?? new VirtualSpeakerLayout()).IsEquivalentTo(other.Surround.Layout ?? new VirtualSpeakerLayout()) &&
                string.Equals(Surround.HrtfFilePath ?? string.Empty, other.Surround.HrtfFilePath ?? string.Empty,
                    StringComparison.Ordinal);
     }
@@ -189,6 +191,8 @@ public sealed class EqEngine
             Mode = Enum.IsDefined(surround.Mode) ? surround.Mode : SurroundMode.Auto,
             Amount = Fix(surround.Amount, 0, 1, 0.5),
             HrtfFilePath = SurroundSettings.IsSafeHrtfPath(surround.HrtfFilePath) ? surround.HrtfFilePath!.Trim() : null,
+            Width = Fix(surround.Width, 0, 1),
+            Layout = (surround.Layout ?? new VirtualSpeakerLayout()).Sanitized(),
         };
 
         return result;

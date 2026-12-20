@@ -115,6 +115,23 @@ public sealed class FakeMainViewModel : INotifyPropertyChanged
     public SignalState PeakState { get; set; } = SignalState.Safe;
     public double AutoGainTrimDb { get; set; } = -6.8;
     public string ExternalConfigNote { get; set; } = "";
+    // --- Spatial stereo, the speaker layout sheet, Dolby, per-app volume ---
+    public double SpatialWidth { get; set; } = 0.35;
+    public bool SurroundActive { get; set; }
+    public bool IsSpeakerLayoutOpen { get; set; }
+    public double FrontLeftDb { get; set; }
+    public double FrontRightDb { get; set; } = -1.5;
+    public double CenterDb { get; set; } = 2.0;
+    public double RearLevel { get; set; } = 0.6;
+    public double SubwooferDb { get; set; } = 4.5;
+    public double TweeterDb { get; set; } = -1.0;
+    public bool DolbyInstalled { get; set; }
+    public bool ShowDolbyNote { get; set; }
+    public FakeAppMixer AppMixer { get; } = new();
+
+    public bool CanDisableOtherApoSettings { get; set; }
+    public bool CanRestoreOtherApoSettings { get; set; }
+    public string RestoreOtherApoSettingsNote { get; set; } = "";
 
     // --- Clarity (under the faders) ---
     public double ClarityAmount { get; set; }
@@ -131,4 +148,25 @@ public sealed class FakeMainViewModel : INotifyPropertyChanged
 
     private void Raise([CallerMemberName] string? name = null) =>
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+}
+
+/// <summary>Stand-in for <see cref="AppMixerViewModel"/>: a few programs, no Windows audio sessions.</summary>
+public sealed class FakeAppMixer
+{
+    public bool IsOpen { get; set; }
+    public bool IsEmpty => Apps.Count == 0;
+    public ObservableCollection<FakeAppVolume> Apps { get; } = new()
+    {
+        new FakeAppVolume("Spotify", 68, false),
+        new FakeAppVolume("Google Chrome", 85, false),
+        new FakeAppVolume("A program with a very long name that has to be cut off at the edge", 40, true),
+        new FakeAppVolume("System sounds", 100, false),
+    };
+}
+
+/// <summary>Stand-in for <see cref="AppVolumeItem"/>.</summary>
+public sealed record FakeAppVolume(string Name, double Volume, bool IsMuted)
+{
+    public System.Windows.Media.ImageSource? Icon => null;
+    public bool HasIcon => false;
 }

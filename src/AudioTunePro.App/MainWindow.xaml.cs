@@ -96,6 +96,49 @@ public partial class MainWindow : Window
 
     private void Reset_Click(object sender, RoutedEventArgs e) => _viewModel.ResetCurrentPreset();
 
+    private void DisableOtherApoSettings_Click(object sender, RoutedEventArgs e)
+    {
+        var result = System.Windows.MessageBox.Show(this,
+            "Turn off everything else in Equalizer APO's config.txt, so you hear only AudioTune Pro?\n\n" +
+            "The other lines are commented out, not deleted, and a backup is saved next to config.txt. " +
+            "You can turn them back on from the Limiter section.",
+            "AudioTune Pro", MessageBoxButton.OKCancel, MessageBoxImage.Question);
+
+        if (result == MessageBoxResult.OK) _viewModel.DisableOtherApoSettings();
+    }
+
+    private void RestoreOtherApoSettings_Click(object sender, RoutedEventArgs e) => _viewModel.RestoreOtherApoSettings();
+
+    private void AppVolume_Click(object sender, RoutedEventArgs e) => _viewModel.AppMixer.IsOpen = true;
+
+    private void OpenDolby_Click(object sender, RoutedEventArgs e) => _viewModel.OpenDolbyAccess();
+
+    // --- 3D surround speaker layout sheet ---
+
+    private void SpeakerLayout_Click(object sender, RoutedEventArgs e)
+    {
+        _viewModel.IsSpeakerLayoutOpen = true;
+        // Move keyboard focus into the sheet once it is laid out, so Tab cycles inside it.
+        Dispatcher.BeginInvoke(() => FrontLeftSlider.Focus(), System.Windows.Threading.DispatcherPriority.Input);
+    }
+
+    private void SpeakerLayoutDone_Click(object sender, RoutedEventArgs e) => CloseSpeakerLayout();
+
+    private void ResetSpeakers_Click(object sender, RoutedEventArgs e) => _viewModel.ResetSpeakerLayout();
+
+    private void SpeakerLayoutSheet_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key != Key.Escape) return;
+        CloseSpeakerLayout();
+        e.Handled = true;
+    }
+
+    private void CloseSpeakerLayout()
+    {
+        _viewModel.IsSpeakerLayoutOpen = false;
+        SpeakerLayoutButton.Focus();
+    }
+
     /// <summary>Double-click on a fader snaps it back to 0 dB (the pro-audio convention).</summary>
     private void Fader_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {

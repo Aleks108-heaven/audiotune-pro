@@ -23,8 +23,8 @@ public enum FilterShape
 public sealed record FilterSpec(string Keyword, FilterShape Shape, double FcHz, double? GainDb, double? Q, string? GroupHeader = null);
 
 /// <summary>
-/// The filters an <see cref="EqEngine"/> adds on top of its graphic EQ: Bass and Treble shelves, the Clarity
-/// curve and the Low-cut. This single list is what <see cref="EqualizerApoConfigGenerator"/> writes to the config
+/// The filters an <see cref="EqEngine"/> adds on top of its graphic EQ: Bass and Treble shelves, the 3D surround
+/// subwoofer and tweeters (see <see cref="SpatialPlan.SpeakerFilters"/>), the Clarity curve and the Low-cut. This single list is what <see cref="EqualizerApoConfigGenerator"/> writes to the config
 /// file and what <see cref="FrequencyResponse"/> draws, so the response curve on screen cannot drift from the sound
 /// that is actually applied.
 /// </summary>
@@ -48,6 +48,8 @@ public static class EqFilterPlan
             plan.Add(new FilterSpec("LSC", FilterShape.LowShelf, BassFcHz, engine.BassDb, ToneShelfQ));
         if (Math.Abs(engine.TrebleDb) > MinToneDb)
             plan.Add(new FilterSpec("HSC", FilterShape.HighShelf, TrebleFcHz, engine.TrebleDb, ToneShelfQ));
+
+        if (engine.Surround is { } surround) plan.AddRange(SpatialPlan.SpeakerFilters(surround));
 
         var clarity = engine.Clarity;
         if (clarity is null) return plan;

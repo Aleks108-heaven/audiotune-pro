@@ -52,6 +52,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     private string _statusMessage = string.Empty;
     private float _levelMeter;
     private volatile float _pendingPeak;
+    private bool _editingMainConfig;            // a disable/restore of config.txt is running
+    private string? _pendingStatus;             // shown instead of "Applied at" by the next apply
     private volatile bool _apoInstalled = true; // assumed until the first background check says otherwise
     private volatile bool _applied;             // the first apply has completed
     private volatile ExternalConfigInfo _external = ExternalConfigInfo.None;
@@ -111,6 +113,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         if (_settings.StartWithWindows) _startup.RepairIfStale();
 
         StartOutputService();
+        DetectDolby();
 
         // Make the audio match what the UI is showing (on the apply worker, after the output device is known).
         RequestApply();
@@ -227,9 +230,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
                 var installed = _apo.IsInstalled;
                 var external = installed ? _apo.ScanExternalConfig() : ExternalConfigInfo.None;
                 var known = _external;
-                if (installed != _apoInstalled ||
-                    Math.Abs(external.PreampDb - known.PreampDb) > 0.05 ||
-                    external.LoadsPlugins != known.LoadsPlugins)
+                if (installed != _apoInstalled || !Equals(external, known))
                     Post(RequestApply);
             }
             catch (Exception ex)
@@ -522,6 +523,118 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         set { _engine.Surround.Amount = Math.Round(Math.Clamp(value, 0, 1), 2); OnPropertyChanged(); OnEqChanged(); }
     }
 
+    /// <summary>Spatial stereo 0..1: widens the stereo image; works with 3D surround off too.</summary>
+    public double SpatialWidth
+    {
+        get => _engine.Surround.Width;
+        set { _engine.Surround.Width = Math.Round(Math.Clamp(value, 0, 1), 2); OnPropertyChanged(); OnEqChanged(); }
+    }
+
+    /// <summary>Per-app volume (the Apps popup beside the system volume).</summary>
+    public AppMixerViewModel AppMixer { get; } = new();
+
+    // --- 3D surround virtual speakers (the Speaker layout sheet) ---
+
+    private bool _isSpeakerLayoutOpen;
+
+    /// <summary>The speaker layout sheet is showing over the main window.</summary>
+    public bool IsSpeakerLayoutOpen
+    {
+        get => _isSpeakerLayoutOpen;
+        set { if (_isSpeakerLayoutOpen == value) return; _isSpeakerLayoutOpen = value; OnPropertyChanged(); }
+    }
+
+    private VirtualSpeakerLayout Layout => _engine.Surround.Layout ??= new VirtualSpeakerLayout();
+
+    public double FrontLeftDb
+    {
+        get => Layout.FrontLeftDb;
+        set => SetLayout(l => l.FrontLeftDb = Step(value, VirtualSpeakerLayout.MinFrontDb, VirtualSpeakerLayout.MaxFrontDb));
+    }
+
+    public double FrontRightDb
+    {
+        get => Layout.FrontRightDb;
+        set => SetLayout(l => l.FrontRightDb = Step(value, VirtualSpeakerLayout.MinFrontDb, VirtualSpeakerLayout.MaxFrontDb));
+    }
+
+    public double CenterDb
+    {
+        get => Layout.CenterDb;
+        set => SetLayout(l => l.CenterDb = Step(value, VirtualSpeakerLayout.MinCenterDb, VirtualSpeakerLayout.MaxCenterDb));
+    }
+
+    /// <summary>Rear (surround) speaker level 0..1.</summary>
+    public double RearLevel
+    {
+        get => Layout.SurroundLevel;
+        set => SetLayout(l => l.SurroundLevel = Math.Round(Math.Clamp(value, 0, 1), 2));
+    }
+
+    public double SubwooferDb
+    {
+        get => Layout.SubwooferDb;
+        set => SetLayout(l => l.SubwooferDb = Step(value, VirtualSpeakerLayout.MinSubwooferDb, VirtualSpeakerLayout.MaxSubwooferDb));
+    }
+
+    public double TweeterDb
+    {
+        get => Layout.TweeterDb;
+        set => SetLayout(l => l.TweeterDb = Step(value, VirtualSpeakerLayout.MinTweeterDb, VirtualSpeakerLayout.MaxTweeterDb));
+    }
+
+    /// <summary>Every virtual speaker back to its neutral level.</summary>
+    public void ResetSpeakerLayout()
+    {
+        _engine.Surround.Layout = new VirtualSpeakerLayout();
+        RaiseLayoutChanged();
+        OnEqChanged();
+    }
+
+    private static double Step(double value, double min, double max) =>
+        double.IsFinite(value) ? Math.Round(Math.Clamp(value, min, max) * 2, MidpointRounding.AwayFromZero) / 2 : 0;
+
+    private void SetLayout(Action<VirtualSpeakerLayout> change)
+    {
+        change(Layout);
+        RaiseLayoutChanged();
+        OnEqChanged();
+    }
+
+    private void RaiseLayoutChanged()
+    {
+        OnPropertyChanged(nameof(FrontLeftDb));
+        OnPropertyChanged(nameof(FrontRightDb));
+        OnPropertyChanged(nameof(CenterDb));
+        OnPropertyChanged(nameof(RearLevel));
+        OnPropertyChanged(nameof(SubwooferDb));
+        OnPropertyChanged(nameof(TweeterDb));
+    }
+
+    // --- Dolby (installed by some PC makers next to Equalizer APO) ---
+
+    /// <summary>Dolby's audio processing is installed. AudioTune Pro cannot control it (Dolby offers no public API), only point to it.</summary>
+    public bool DolbyInstalled
+    {
+        get => _dolbyInstalled;
+        private set { _dolbyInstalled = value; OnPropertyChanged(); OnPropertyChanged(nameof(ShowDolbyNote)); }
+    }
+    private bool _dolbyInstalled;
+
+    /// <summary>Looks for Dolby once, off the UI thread (it is a registry read).</summary>
+    private void DetectDolby() => Task.Run(() =>
+    {
+        if (DolbyAudio.IsInstalled()) Post(() => DolbyInstalled = true);
+    });
+
+    /// <summary>Shown under 3D surround while both it and Dolby are present: two virtualizers in a row blur the sound.</summary>
+    public bool ShowDolbyNote => DolbyInstalled && SurroundActive;
+
+    public void OpenDolbyAccess()
+    {
+        if (!DolbyAudio.TryOpenApp()) StatusMessage = "Dolby Access could not be opened. Open it from the Start menu.";
+    }
+
     private void SetSurroundMode(SurroundMode mode)
     {
         if (_engine.Surround.Mode == mode) return;
@@ -541,14 +654,17 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         OnPropertyChanged(nameof(SurroundActive));
         OnPropertyChanged(nameof(SurroundAmountEnabled));
         OnPropertyChanged(nameof(SurroundAmount));
+        OnPropertyChanged(nameof(SpatialWidth));
+        OnPropertyChanged(nameof(ShowDolbyNote));
+        RaiseLayoutChanged();
     }
 
     /// <summary>
-    /// Worst-case boost (dB) the curve can produce, including Preamp lines in the rest of config.txt;
+    /// Worst-case boost (dB) the curve can produce, including Preamp lines and filters in the rest of config.txt;
     /// 0 while the equalizer is bypassed.
     /// </summary>
     public double EstimatedPeakDb =>
-        _engine.EnableEqualizer ? AutoGainLimiter.EstimatePeakBoostDb(_engine, _external.PreampDb) : 0.0;
+        _engine.EnableEqualizer ? AutoGainLimiter.EstimatePeakBoostDb(_engine, _external.StackedGainDb) : 0.0;
 
     /// <summary>
     /// Level change (dB, ≤ 0) that auto-gain protection is actually applying right now. Shown beside
@@ -556,7 +672,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     /// Safe while the output is quieter, and the user should see why.
     /// </summary>
     public double AutoGainTrimDb =>
-        EqualizerApoConfigGenerator.TotalTrimDb(_engine.ResolveSurround(CurrentKind), _external.PreampDb);
+        EqualizerApoConfigGenerator.TotalTrimDb(_engine.ResolveSurround(CurrentKind), _external.StackedGainDb);
 
     /// <summary>
     /// Drives the Limiter section's PeakIndicator badge, using the same boost-budget math as the
@@ -566,26 +682,95 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     public SignalState PeakState => SignalStateCalculator.FromBoost(EstimatedPeakDb, BoostLimitDb);
 
     /// <summary>
-    /// Tells the user about gain the rest of their Equalizer APO config stacks on top of ours (which AudioTune Pro
-    /// does not control) and about plugins it loads. Empty when there is nothing to say.
+    /// Tells the user what the rest of their Equalizer APO config (which AudioTune Pro does not control) plays on
+    /// top of ours: Preamp gain, filters such as the bass boost in Equalizer APO's own example.txt, and plugins.
+    /// Empty when there is nothing to say.
     /// </summary>
     public string ExternalConfigNote
     {
         get
         {
             var external = _external;
+            if (!external.ChangesSound) return string.Empty;
+
             var parts = new List<string>();
             if (Math.Abs(external.PreampDb) >= 0.05)
+                parts.Add(string.Create(CultureInfo.InvariantCulture, $"Preamp {external.PreampDb:+0.0;-0.0} dB"));
+            if (external.FilterCount > 0)
             {
-                parts.Add(string.Create(CultureInfo.InvariantCulture,
-                    $"config.txt adds its own Preamp of {external.PreampDb:+0.0;-0.0} dB") +
-                    (AutoGainProtection
-                        ? " (counted by the limiter)."
-                        : ". Auto-gain protection is off, so it is not compensated."));
+                var filters = external.FilterCount == 1 ? "1 filter" : $"{external.FilterCount} filters";
+                if (external.FilterBoostDb >= 0.05)
+                    filters += string.Create(CultureInfo.InvariantCulture, $" boosting up to {external.FilterBoostDb:+0.0} dB");
+                parts.Add(filters);
             }
-            if (external.LoadsPlugins) parts.Add("config.txt loads a VST plugin into the audio service.");
-            return string.Join(" ", parts);
+            if (external.LoadsPlugins) parts.Add("a VST plugin");
+
+            var effect = external.StackedGainDb < 0.05
+                ? "What you hear is not the curve shown here."
+                : AutoGainProtection
+                    ? "The limiter lowers the level to make room for it."
+                    : "Auto-gain protection is off, so this can clip.";
+            return "Other Equalizer APO settings in config.txt play on top of AudioTune Pro: " +
+                   string.Join(", ", parts) + ". " + effect;
         }
+    }
+
+    /// <summary>The rest of config.txt changes the sound and can be turned off from here.</summary>
+    public bool CanDisableOtherApoSettings => _external.CanDisable && !_editingMainConfig;
+
+    /// <summary>AudioTune Pro turned lines of config.txt off earlier and can turn them back on.</summary>
+    public bool CanRestoreOtherApoSettings => _external.DisabledLines > 0 && !_editingMainConfig;
+
+    public string RestoreOtherApoSettingsNote => _external.DisabledLines == 1
+        ? "1 line of config.txt is turned off by AudioTune Pro."
+        : $"{_external.DisabledLines} lines of config.txt are turned off by AudioTune Pro.";
+
+    /// <summary>Comments out everything else in config.txt (reversibly, with a backup), then re-applies.</summary>
+    public void DisableOtherApoSettings() =>
+        EditMainConfig(ApoConfigWriter.DisableOtherLines,
+            "Turned off {0} other line(s) of config.txt; a backup was saved next to it.");
+
+    /// <summary>Turns back on the lines <see cref="DisableOtherApoSettings"/> turned off, then re-applies.</summary>
+    public void RestoreOtherApoSettings() =>
+        EditMainConfig(ApoConfigWriter.RestoreOtherLines, "Turned {0} line(s) of config.txt back on.");
+
+    /// <summary>Runs one edit of config.txt off the UI thread, then re-applies so the limiter sees what is left.</summary>
+    private void EditMainConfig(Func<string, int> edit, string doneFormat)
+    {
+        if (_disposed || _editingMainConfig) return;
+        _editingMainConfig = true;
+        RaiseExternalConfigChanged();
+
+        Task.Run(() =>
+        {
+            string status;
+            try
+            {
+                var path = _apo.GetMainConfigPath() ?? throw new InvalidOperationException("Equalizer APO is not installed.");
+                status = string.Format(CultureInfo.InvariantCulture, doneFormat, edit(path));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+            {
+                AppLog.Warn("Could not change config.txt", ex);
+                status = $"Could not change config.txt: {ex.Message}";
+            }
+
+            Post(() =>
+            {
+                _editingMainConfig = false;
+                _pendingStatus = status;
+                RaiseExternalConfigChanged();
+                RequestApply(); // rescans config.txt, so the note and the limiter follow what is left
+            });
+        });
+    }
+
+    private void RaiseExternalConfigChanged()
+    {
+        OnPropertyChanged(nameof(ExternalConfigNote));
+        OnPropertyChanged(nameof(CanDisableOtherApoSettings));
+        OnPropertyChanged(nameof(CanRestoreOtherApoSettings));
+        OnPropertyChanged(nameof(RestoreOtherApoSettingsNote));
     }
 
     // --- Level meter ---
@@ -704,7 +889,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
                 // The app no longer offers an HRTF file; ignore one left over in older settings or presets.
                 engine.Surround.HrtfFilePath = null;
                 external = _apo.ScanExternalConfig();
-                _apo.ApplyConfig(EqualizerApoConfigGenerator.Generate(engine.ResolveSurround(kind), external.PreampDb));
+                _apo.ApplyConfig(EqualizerApoConfigGenerator.Generate(engine.ResolveSurround(kind), external.StackedGainDb));
                 Volatile.Write(ref _lastAppliedKind, (int)kind);
                 status = $"Applied at {DateTime.Now:HH:mm:ss}.";
             }
@@ -731,12 +916,17 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         _external = external;
         if (changed)
         {
-            OnPropertyChanged(nameof(ExternalConfigNote));
+            RaiseExternalConfigChanged();
             OnPropertyChanged(nameof(EstimatedPeakDb));
             OnPropertyChanged(nameof(AutoGainTrimDb));
             OnPropertyChanged(nameof(PeakState));
         }
 
+        if (_pendingStatus is { } pending && installed)
+        {
+            status = pending;
+            _pendingStatus = null;
+        }
         StatusMessage = status + (_saveFailed ? " Settings could not be saved to disk." : string.Empty);
     }
 
@@ -873,6 +1063,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         _applyWorker.Dispose();
         _saveWorker.Dispose();
         _volumeWorker.Dispose();
+        AppMixer.Dispose();
         _meterWorker.Submit(MeterCommand.Shutdown);
         _meterWorker.Dispose();
 

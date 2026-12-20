@@ -98,35 +98,54 @@ public static class EqualizerApoConfigGenerator
         return engine.EnableEqualizer ? AutoGainLimiter.ComputeTrimDb(engine, externalGainDb) + surround : surround;
     }
 
-    /// <summary>Speaker-widening side gain: 1.0 (no change) up to 1.8 at full amount.</summary>
-    private static double WidenFactor(SurroundSettings s) => 1.0 + Math.Clamp(s.Amount, 0, 1) * 0.8;
-
     /// <summary>
-    /// Preamp trim (dB, ≤ 0) that keeps the widening matrix from clipping even on fully
-    /// out-of-phase content, where the side signal is boosted by the widen factor.
-    /// Crossfeed is built to sum to unity for mono material, so it needs no trim.
+    /// Preamp trim (dB, ≤ 0) that keeps spatial stereo and the 3D surround room from clipping even on fully
+    /// out-of-phase content (see <see cref="SpatialPlan.PeakGain"/>). Crossfeed is built to sum to unity for mono
+    /// material, so it needs no trim.
     /// </summary>
-    public static double SurroundTrimDb(SurroundSettings s) =>
-        s.Mode == SurroundMode.Speakers ? -20.0 * Math.Log10(WidenFactor(s)) : 0.0;
+    public static double SurroundTrimDb(SurroundSettings s) => SpatialPlan.Create(s).TrimDb;
 
     private static void AppendSurround(StringBuilder sb, SurroundSettings s)
     {
-        if (s.Mode is SurroundMode.Off or SurroundMode.Auto) return; // Auto must be resolved by the caller
+        // Auto must be resolved by the caller; unresolved it counts as 3D off (spatial stereo still applies).
+        var plan = SpatialPlan.Create(s);
+        bool headphones = s.Mode == SurroundMode.Headphones;
+        if (!plan.HasMatrix && !plan.HasAmbience && !headphones) return;
 
         sb.AppendLine();
         sb.AppendLine("Channel: ALL");
 
-        if (s.Mode == SurroundMode.Speakers)
+        if (plan.HasAmbience)
         {
-            // Mid/side widening as a plain 2x2 matrix: L' = a*L + b*R, R' = a*R + b*L,
-            // with a = (1+k)/2 and b = (1-k)/2. Mono content is unchanged; the side
-            // (difference) signal is scaled by k. No filters, no delay — near-zero CPU.
-            double k = WidenFactor(s);
-            double a = (1 + k) / 2, b = (1 - k) / 2;
-            sb.AppendLine(FormattableString.Invariant($"# Surround: speaker widening x{k:F2}"));
-            sb.AppendLine(FormattableString.Invariant($"Copy: L={a:F4}*L+{b:F4}*R R={a:F4}*R+{b:F4}*L"));
-            return;
+            // Rear speakers: the side signal (what differs between L and R: room, reverb, wide instruments),
+            // arriving a few milliseconds late and without its top end, as sound from behind does.
+            sb.AppendLine(FormattableString.Invariant(
+                $"# 3D surround: virtual rear speakers, level {plan.Ambience:P0}, {plan.AmbienceDelayMs:0} ms behind"));
+            sb.AppendLine("Copy: AUX2=0.5*L+-0.5*R");
+            sb.AppendLine("Channel: AUX2");
+            sb.AppendLine(FormattableString.Invariant($"Delay: {plan.AmbienceDelayMs:0.##} ms"));
+            sb.AppendLine(FormattableString.Invariant($"Filter: ON LP Fc {SpatialPlan.AmbienceLowPassHz:0} Hz"));
+            sb.AppendLine("Channel: ALL");
         }
+
+        if (plan.HasMatrix || plan.HasAmbience)
+        {
+            // Direct sound as a 2x2 mid/side matrix: L' = fl*(a*L + b*R), R' = fr*(a*R + b*L) with
+            // a = (center + width)/2 and b = (center - width)/2. Plain multiplies: near-zero CPU.
+            double a = (plan.Center + plan.Width) / 2, b = (plan.Center - plan.Width) / 2;
+            sb.AppendLine(FormattableString.Invariant(
+                $"# Spatial stereo: side x{plan.Width:F2}, center x{plan.Center:F2}, front L x{plan.FrontLeft:F2} R x{plan.FrontRight:F2}"));
+            var left = FormattableString.Invariant($"L={plan.FrontLeft * a:F4}*L+{plan.FrontLeft * b:F4}*R");
+            var right = FormattableString.Invariant($"R={plan.FrontRight * a:F4}*R+{plan.FrontRight * b:F4}*L");
+            if (plan.HasAmbience)
+            {
+                left += FormattableString.Invariant($"+{plan.Ambience:F4}*AUX2");
+                right += FormattableString.Invariant($"+{-plan.Ambience:F4}*AUX2");
+            }
+            sb.AppendLine($"Copy: {left} {right}");
+        }
+
+        if (!headphones) return;
 
         string? hrtf = s.HrtfFilePath?.Trim();
         if (SurroundSettings.IsSafeHrtfPath(hrtf))

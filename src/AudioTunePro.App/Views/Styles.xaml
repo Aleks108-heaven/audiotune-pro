@@ -669,4 +669,76 @@
         </Setter>
     </Style>
 
+    <!-- 3D surround speaker layout: one card per virtual speaker (the PanelGroup look), its level in mono on the right. -->
+    <Style x:Key="SpeakerCard" TargetType="Border" BasedOn="{StaticResource PanelGroup}">
+        <Setter Property="Margin" Value="8" />
+        <Setter Property="Padding" Value="12,10" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style x:Key="speaker-value" TargetType="TextBlock" BasedOn="{StaticResource value-sm}">
+        <Setter Property="HorizontalAlignment" Value="Right" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+
+    <!-- Icon-only button (e.g. App volume): 28x28, glyph in text-secondary, raised surface and text-primary on hover.
+         It needs AutomationProperties.Name and a ToolTip, since it has no text of its own. -->
+    <Style x:Key="IconButton" TargetType="Button">
+        <Setter Property="Width" Value="28" />
+        <Setter Property="Height" Value="28" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Foreground" Value="{StaticResource text-secondary}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Bg" Background="Transparent" BorderBrush="{StaticResource border-panel}" BorderThickness="1"
+                            CornerRadius="{StaticResource radius-md}">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bg" Property="Background" Value="{StaticResource surface-raised}" />
+                            <Setter Property="Foreground" Value="{StaticResource text-primary}" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Foreground" Value="{StaticResource text-disabled}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Mute switch of a per-app row: a speaker glyph, crossed out and dimmed while muted. -->
+    <Style x:Key="MuteToggle" TargetType="ToggleButton">
+        <Setter Property="Width" Value="28" />
+        <Setter Property="Height" Value="28" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Foreground" Value="{StaticResource text-secondary}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ToggleButton">
+                    <Border x:Name="Bg" Background="Transparent" CornerRadius="{StaticResource radius-md}">
+                        <Grid Width="16" Height="14" HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <Path x:Name="Speaker" Data="M0,4.5 H3.5 L8,0.5 V13.5 L3.5,9.5 H0 Z" Fill="{TemplateBinding Foreground}" />
+                            <Path x:Name="Waves" Data="M10.5,4 Q12.5,7 10.5,10 M12.5,2 Q16,7 12.5,12" Stroke="{TemplateBinding Foreground}"
+                                  StrokeThickness="1.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                            <Path x:Name="Cross" Data="M10.5,4.5 L15.5,9.5 M15.5,4.5 L10.5,9.5" Stroke="{StaticResource signal-warn}"
+                                  StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Visibility="Collapsed" />
+                        </Grid>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bg" Property="Background" Value="{StaticResource surface-raised}" />
+                            <Setter Property="Foreground" Value="{StaticResource text-primary}" />
+                        </Trigger>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="Waves" Property="Visibility" Value="Collapsed" />
+                            <Setter TargetName="Cross" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
 </ResourceDictionary>

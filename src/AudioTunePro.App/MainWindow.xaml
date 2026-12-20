@@ -162,6 +162,42 @@
                 </Grid>
             </Border>
 
+            <!-- Conflict banner: the rest of config.txt (another Preamp, example.txt's bass boost, plugins) plays on top
+                 of AudioTune Pro, so what is heard is not the curve shown. Empty note = hidden. -->
+            <Border Grid.Row="1" Margin="0,8,0,16" AutomationProperties.LiveSetting="Polite">
+                <Border.Style>
+                    <Style TargetType="Border" BasedOn="{StaticResource Banner}">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding ExternalConfigNote}" Value="">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding IsApoInstalled}" Value="False">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Grid Grid.Column="0" Width="18" Height="17" VerticalAlignment="Center" Margin="0,0,12,0">
+                        <Path Data="M9,0.5 L17.5,16.5 L0.5,16.5 Z" Fill="{StaticResource signal-warn}" Stretch="Uniform" />
+                        <Path Data="M9,6 V11 M9,13 V13.6" Stroke="{StaticResource ink-on-accent}" StrokeThickness="1.6"
+                              StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                    </Grid>
+                    <TextBlock Grid.Column="1" Style="{StaticResource body}" TextWrapping="Wrap" VerticalAlignment="Center"
+                               Text="{Binding ExternalConfigNote, Mode=OneWay}" />
+                    <Button Grid.Column="2" Content="Turn them off" Margin="12,0,0,0" VerticalAlignment="Center"
+                            IsEnabled="{Binding CanDisableOtherApoSettings, Mode=OneWay}"
+                            Click="DisableOtherApoSettings_Click"
+                            AutomationProperties.HelpText="Comments out the other lines of config.txt; they can be turned back on later."
+                            ToolTip="Comments out the other lines of config.txt (a backup is kept). You can turn them back on from the Limiter section." />
+                </Grid>
+            </Border>
+
             <!-- Main content -->
             <Grid Grid.Row="2">
                 <Grid.ColumnDefinitions>
@@ -176,7 +212,7 @@
                     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                         <StackPanel Margin="0,0,8,0">
                             <CheckBox Content="Equalizer enabled" IsChecked="{Binding EnableEqualizer}" Margin="0,0,0,12"
-                                      ToolTip="Bypasses the graphic EQ, Bass, Treble, Preamp, Clarity and Low-cut. 3D surround and volume are not affected." />
+                                      ToolTip="Bypasses the graphic EQ, Bass, Treble, Preamp, Clarity, Low-cut and the 3D subwoofer and tweeters. 3D surround, spatial stereo and volume are not affected." />
 
                             <!-- Preset: the grouped Panel variant (dropdown + name field + actions as one unit). -->
                             <TextBlock Text="PRESET" Style="{StaticResource section-label}" Margin="0,0,0,8" />
@@ -235,6 +271,7 @@
                                     <ColumnDefinition Width="64" />
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="56" />
+                                    <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Grid.Column="0" Text="System" Style="{StaticResource control-label}" VerticalAlignment="Center" />
                                 <Slider Grid.Column="1" Style="{StaticResource HSlider}" Minimum="0" Maximum="100"
@@ -242,6 +279,22 @@
                                         AutomationProperties.Name="System volume" Value="{Binding Volume}" />
                                 <TextBlock Grid.Column="2" Text="{Binding Volume, StringFormat={}{0:0}%}"
                                            Style="{StaticResource value-lg}" VerticalAlignment="Center" HorizontalAlignment="Right" />
+                                <!-- Per-app volume: the Windows mixer's own session volumes, in a popover. The button ignores
+                                     clicks while the popover is open, so the click that closes it does not reopen it. -->
+                                <Button x:Name="AppVolumeButton" Grid.Column="3" Style="{StaticResource IconButton}" Margin="8,0,0,0"
+                                        Click="AppVolume_Click" AutomationProperties.Name="App volume"
+                                        IsHitTestVisible="{Binding IsOpen, ElementName=AppVolumePopup, Converter={x:Static vm:InverseBoolConverter.Instance}}"
+                                        ToolTip="App volume: the volume of each program that is playing sound.">
+                                    <!-- Mixer glyph: three faders. -->
+                                    <Path Data="M2,1 V15 M8,1 V15 M14,1 V15 M0,10 H4 M6,5 H10 M12,8 H16" StrokeThickness="1.6"
+                                          StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                                </Button>
+                                <Popup x:Name="AppVolumePopup" Grid.Column="3" IsOpen="{Binding AppMixer.IsOpen}" StaysOpen="False"
+                                       PlacementTarget="{Binding ElementName=AppVolumeButton}" Placement="Bottom"
+                                       AllowsTransparency="True" VerticalOffset="4" PopupAnimation="Fade">
+                                    <views:AppMixerView DataContext="{Binding AppMixer}" />
+                                </Popup>
                             </Grid>
 
                             <TextBlock Text="TONE" Style="{StaticResource section-label}" Margin="0,0,0,8" />
@@ -284,40 +337,7 @@
                                 </Grid>
                             </StackPanel>
 
-                            <TextBlock Text="3D SURROUND" Style="{StaticResource section-label}" Margin="0,0,0,8" />
-                            <WrapPanel Margin="0,0,0,8">
-                                <RadioButton GroupName="Surround" Content="Off" IsChecked="{Binding SurroundOff}" Margin="0,0,12,4" />
-                                <RadioButton GroupName="Surround" Content="Auto" IsChecked="{Binding SurroundAuto}" Margin="0,0,12,4" />
-                                <RadioButton GroupName="Surround" Content="Speakers" IsChecked="{Binding SurroundSpeakers}" Margin="0,0,12,4" />
-                                <RadioButton GroupName="Surround" Content="Headphones" IsChecked="{Binding SurroundHeadphones}" Margin="0,0,0,4" />
-                            </WrapPanel>
-                            <TextBlock Text="{Binding SurroundStatus}" TextTrimming="CharacterEllipsis" ToolTip="{Binding SurroundStatus}" Margin="0,0,0,8">
-                                <TextBlock.Style>
-                                    <Style TargetType="TextBlock" BasedOn="{StaticResource caption}">
-                                        <Style.Triggers>
-                                            <Trigger Property="Text" Value="">
-                                                <Setter Property="Visibility" Value="Collapsed" />
-                                            </Trigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </TextBlock.Style>
-                            </TextBlock>
-                            <Grid Margin="0,0,0,0" IsEnabled="{Binding SurroundAmountEnabled}">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="64" />
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="56" />
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Grid.Column="0" Text="Amount" Style="{StaticResource control-label}" VerticalAlignment="Center" />
-                                <Slider Grid.Column="1" Style="{StaticResource HSlider}" Minimum="0" Maximum="1"
-                                        SmallChange="0.05" LargeChange="0.1"
-                                        AutomationProperties.Name="Surround amount" Value="{Binding SurroundAmount}"
-                                        ToolTip="Strength of the speaker widening or headphone crossfeed." />
-                                <TextBlock Grid.Column="2" Text="{Binding SurroundAmount, StringFormat={}{0:P0}}"
-                                           Style="{StaticResource value-lg}" VerticalAlignment="Center" HorizontalAlignment="Right" />
-                            </Grid>
-
-                            <TextBlock Text="LIMITER — CLIPPING PROTECTION" Style="{StaticResource section-label}" Margin="0,16,0,8" />
+                            <TextBlock Text="LIMITER — CLIPPING PROTECTION" Style="{StaticResource section-label}" Margin="0,0,0,8" />
                             <CheckBox Content="Auto-gain protection" IsChecked="{Binding AutoGainProtection}" Margin="0,0,0,8"
                                       ToolTip="Automatically lowers the preamp so the EQ boost can't push the signal past the ceiling." />
                             <Grid Margin="0,0,0,4" IsEnabled="{Binding AutoGainProtection}">
@@ -368,22 +388,63 @@
                                     <Run Text="{Binding AutoGainTrimDb, StringFormat={}{0:+0.0;-0.0;0.0} dB, Mode=OneWay}"
                                          FontFamily="{StaticResource font-mono}" Foreground="{StaticResource text-primary}" />
                                 </TextBlock>
-                                <!-- Gain the user's own Equalizer APO config stacks on top of ours (and plugins it loads):
-                                     invisible to the limiter until it was scanned for, so it is stated here. Empty = hidden. -->
-                                <TextBlock Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="2" Margin="0,4,0,0" TextWrapping="Wrap"
-                                           Text="{Binding ExternalConfigNote, Mode=OneWay}" AutomationProperties.LiveSetting="Polite">
-                                    <TextBlock.Style>
-                                        <Style TargetType="TextBlock" BasedOn="{StaticResource caption}">
-                                            <Setter Property="Foreground" Value="{StaticResource signal-warn}" />
-                                            <Style.Triggers>
-                                                <Trigger Property="Text" Value="">
-                                                    <Setter Property="Visibility" Value="Collapsed" />
-                                                </Trigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </TextBlock.Style>
-                                </TextBlock>
+                                <!-- Lines of config.txt that the banner's "Turn them off" commented out: the way back. -->
+                                <TextBlock Grid.Row="2" Grid.Column="0" Margin="0,8,8,0" TextWrapping="Wrap" VerticalAlignment="Center"
+                                           Style="{StaticResource caption}" Text="{Binding RestoreOtherApoSettingsNote, Mode=OneWay}"
+                                           Visibility="{Binding CanRestoreOtherApoSettings, Converter={x:Static vm:BoolToVisibleConverter.Instance}}" />
+                                <Button Grid.Row="2" Grid.Column="1" Content="Turn back on" Padding="12,4" Margin="0,8,0,0"
+                                        VerticalAlignment="Center" Click="RestoreOtherApoSettings_Click"
+                                        ToolTip="Turns the other lines of Equalizer APO's config.txt back on."
+                                        Visibility="{Binding CanRestoreOtherApoSettings, Converter={x:Static vm:BoolToVisibleConverter.Instance}}" />
                             </Grid>
+
+                            <TextBlock Text="3D SURROUND" Style="{StaticResource section-label}" Margin="0,16,0,8" />
+                            <WrapPanel Margin="0,0,0,8">
+                                <RadioButton GroupName="Surround" Content="Off" IsChecked="{Binding SurroundOff}" Margin="0,0,12,4" />
+                                <RadioButton GroupName="Surround" Content="Auto" IsChecked="{Binding SurroundAuto}" Margin="0,0,12,4" />
+                                <RadioButton GroupName="Surround" Content="Speakers" IsChecked="{Binding SurroundSpeakers}" Margin="0,0,12,4" />
+                                <RadioButton GroupName="Surround" Content="Headphones" IsChecked="{Binding SurroundHeadphones}" Margin="0,0,0,4" />
+                            </WrapPanel>
+                            <TextBlock Text="{Binding SurroundStatus}" TextTrimming="CharacterEllipsis" ToolTip="{Binding SurroundStatus}" Margin="0,0,0,8">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock" BasedOn="{StaticResource caption}">
+                                        <Style.Triggers>
+                                            <Trigger Property="Text" Value="">
+                                                <Setter Property="Visibility" Value="Collapsed" />
+                                            </Trigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                            <!-- Two knobs: 3D intensity (needs a 3D mode) and spatial stereo (works on its own). -->
+                            <Grid Margin="0,0,0,8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" HorizontalAlignment="Center" IsEnabled="{Binding SurroundAmountEnabled}">
+                                    <views:Knob x:Name="IntensityKnob" Value="{Binding SurroundAmount}"
+                                                AutomationProperties.Name="3D intensity"
+                                                ToolTip="How strong 3D surround is: the rear speakers, plus widening on speakers or crossfeed on headphones. Drag, scroll or use the arrow keys; double-click for 0." />
+                                    <TextBlock Text="Intensity" Style="{StaticResource control-label}" HorizontalAlignment="Center" Margin="0,4,0,0" />
+                                    <TextBlock Text="{Binding SurroundAmount, StringFormat={}{0:P0}}" Style="{StaticResource value-sm}" HorizontalAlignment="Center" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" HorizontalAlignment="Center">
+                                    <views:Knob Value="{Binding SpatialWidth}" AutomationProperties.Name="Spatial stereo"
+                                                ToolTip="Spatial stereo: widens the stereo picture, with or without 3D surround. Drag, scroll or use the arrow keys; double-click for 0." />
+                                    <TextBlock Text="Spatial stereo" Style="{StaticResource control-label}" HorizontalAlignment="Center" Margin="0,4,0,0" />
+                                    <TextBlock Text="{Binding SpatialWidth, StringFormat={}{0:P0}}" Style="{StaticResource value-sm}" HorizontalAlignment="Center" />
+                                </StackPanel>
+                            </Grid>
+                            <Button x:Name="SpeakerLayoutButton" Content="Speaker layout" Padding="12,6" HorizontalAlignment="Stretch"
+                                    IsEnabled="{Binding SurroundActive}" Click="SpeakerLayout_Click"
+                                    ToolTip="Front, center, rear, subwoofer and tweeter levels of the 3D surround room." />
+                            <!-- Dolby's own virtualizer and ours in a row blur each other: say so, and point to Dolby's app. -->
+                            <StackPanel Margin="0,8,0,0" Visibility="{Binding ShowDolbyNote, Converter={x:Static vm:BoolToVisibleConverter.Instance}}">
+                                <TextBlock Style="{StaticResource caption}" TextWrapping="Wrap"
+                                           Text="Dolby audio is installed. Turn off Dolby's own virtualizer while 3D surround is on, so the effect is not applied twice." />
+                                <Button Content="Open Dolby Access" Padding="12,4" Margin="0,6,0,0" HorizontalAlignment="Left" Click="OpenDolby_Click" />
+                            </StackPanel>
                         </StackPanel>
                     </ScrollViewer>
                 </Border>
@@ -627,6 +688,151 @@
                     <CheckBox Content="Show level meter" IsChecked="{Binding ShowLevelMeter}" />
                 </StackPanel>
             </Grid>
+        </Grid>
+
+        <!-- 3D surround speaker layout: a sheet over the content (the title bar stays usable). The listener sits in the
+             middle of a room; each virtual speaker is a card at its place, with its level. Esc or Done closes it. -->
+        <Grid Grid.Row="1" x:Name="SpeakerLayoutSheet" Background="#D90B0D12"
+              KeyboardNavigation.TabNavigation="Cycle" KeyboardNavigation.ControlTabNavigation="Cycle"
+              KeyDown="SpeakerLayoutSheet_KeyDown"
+              AutomationProperties.Name="3D surround speaker layout">
+            <!-- Hidden by the style, not by a binding on Visibility: until bindings resolve the sheet must already be
+                 collapsed, or the first layout pass would lay it out over the window. -->
+            <Grid.Style>
+                <Style TargetType="Grid">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding IsSpeakerLayoutOpen}" Value="True">
+                            <Setter Property="Visibility" Value="Visible" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Grid.Style>
+            <Border Style="{StaticResource Panel}" Padding="24,20" Margin="24" MaxWidth="820"
+                    HorizontalAlignment="Center" VerticalAlignment="Center">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <StackPanel Grid.Row="0" Margin="0,0,0,12">
+                        <TextBlock Text="3D SURROUND — SPEAKER LAYOUT" Style="{StaticResource section-label}" />
+                        <TextBlock Style="{StaticResource caption}" TextWrapping="Wrap" Margin="0,4,0,0"
+                                   Text="How loud each virtual speaker around you is. Changes are heard at once; the subwoofer and tweeters also show on the response curve." />
+                    </StackPanel>
+
+                    <Grid Grid.Row="1">
+                        <!-- The room: rings around the listener, drawn behind the speaker cards. -->
+                        <Grid HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False">
+                            <Ellipse Width="420" Height="300" Stroke="{StaticResource divider}" StrokeThickness="1" />
+                            <Ellipse Width="300" Height="214" Stroke="{StaticResource divider}" StrokeThickness="1" />
+                            <Ellipse Width="180" Height="128" Stroke="{StaticResource border-panel}" StrokeThickness="1" />
+                        </Grid>
+
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="232" />
+                                <ColumnDefinition Width="232" />
+                                <ColumnDefinition Width="232" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+
+                            <!-- Front row -->
+                            <Border Grid.Row="0" Grid.Column="0" Style="{StaticResource SpeakerCard}">
+                                <StackPanel>
+                                    <TextBlock Text="FRONT LEFT" Style="{StaticResource section-label}" />
+                                    <Grid Margin="0,6,0,0"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="64" /></Grid.ColumnDefinitions>
+                                        <Slider x:Name="FrontLeftSlider" Style="{StaticResource HSlider}"
+                                                Minimum="-12" Maximum="0" SmallChange="0.5" LargeChange="2"
+                                                AutomationProperties.Name="Front left level" Value="{Binding FrontLeftDb}" />
+                                        <TextBlock Grid.Column="1" Text="{Binding FrontLeftDb, StringFormat={}{0:+0.0;-0.0;0.0} dB}" Style="{StaticResource speaker-value}" />
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
+                            <Border Grid.Row="0" Grid.Column="1" Style="{StaticResource SpeakerCard}">
+                                <StackPanel>
+                                    <TextBlock Text="CENTER" Style="{StaticResource section-label}"
+                                               ToolTip="Voices and solo instruments: what the left and right channels share." />
+                                    <Grid Margin="0,6,0,0"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="64" /></Grid.ColumnDefinitions>
+                                        <Slider Style="{StaticResource HSlider}" Minimum="-12" Maximum="6" SmallChange="0.5" LargeChange="2"
+                                                AutomationProperties.Name="Center level" Value="{Binding CenterDb}" />
+                                        <TextBlock Grid.Column="1" Text="{Binding CenterDb, StringFormat={}{0:+0.0;-0.0;0.0} dB}" Style="{StaticResource speaker-value}" />
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
+                            <Border Grid.Row="0" Grid.Column="2" Style="{StaticResource SpeakerCard}">
+                                <StackPanel>
+                                    <TextBlock Text="FRONT RIGHT" Style="{StaticResource section-label}" />
+                                    <Grid Margin="0,6,0,0"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="64" /></Grid.ColumnDefinitions>
+                                        <Slider Style="{StaticResource HSlider}" Minimum="-12" Maximum="0" SmallChange="0.5" LargeChange="2"
+                                                AutomationProperties.Name="Front right level" Value="{Binding FrontRightDb}" />
+                                        <TextBlock Grid.Column="1" Text="{Binding FrontRightDb, StringFormat={}{0:+0.0;-0.0;0.0} dB}" Style="{StaticResource speaker-value}" />
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Middle row: tweeters, the listener, subwoofer -->
+                            <Border Grid.Row="1" Grid.Column="0" Style="{StaticResource SpeakerCard}">
+                                <StackPanel>
+                                    <TextBlock Text="TWEETERS" Style="{StaticResource section-label}" ToolTip="Highs above about 9 kHz: detail and air." />
+                                    <Grid Margin="0,6,0,0"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="64" /></Grid.ColumnDefinitions>
+                                        <Slider Style="{StaticResource HSlider}" Minimum="-9" Maximum="9" SmallChange="0.5" LargeChange="2"
+                                                AutomationProperties.Name="Tweeter level" Value="{Binding TweeterDb}" />
+                                        <TextBlock Grid.Column="1" Text="{Binding TweeterDb, StringFormat={}{0:+0.0;-0.0;0.0} dB}" Style="{StaticResource speaker-value}" />
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
+                            <StackPanel Grid.Row="1" Grid.Column="1" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,8">
+                                <!-- Listener seen from above, facing the front row: head, ears, nose. -->
+                                <Canvas Width="48" Height="52" HorizontalAlignment="Center" IsHitTestVisible="False">
+                                    <Path Data="M24,2 L29,10 L19,10 Z" Fill="{StaticResource text-secondary}" />
+                                    <Ellipse Canvas.Left="8" Canvas.Top="8" Width="32" Height="38" Fill="{StaticResource surface-raised}"
+                                             Stroke="{StaticResource text-secondary}" StrokeThickness="1.5" />
+                                    <Rectangle Canvas.Left="3" Canvas.Top="20" Width="6" Height="14" RadiusX="3" RadiusY="3" Fill="{StaticResource text-secondary}" />
+                                    <Rectangle Canvas.Left="39" Canvas.Top="20" Width="6" Height="14" RadiusX="3" RadiusY="3" Fill="{StaticResource text-secondary}" />
+                                </Canvas>
+                                <TextBlock Text="YOU" Style="{StaticResource section-label}" HorizontalAlignment="Center" Margin="0,4,0,0" />
+                            </StackPanel>
+                            <Border Grid.Row="1" Grid.Column="2" Style="{StaticResource SpeakerCard}">
+                                <StackPanel>
+                                    <TextBlock Text="SUBWOOFER" Style="{StaticResource section-label}" ToolTip="Deep bass below about 80 Hz." />
+                                    <Grid Margin="0,6,0,0"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="64" /></Grid.ColumnDefinitions>
+                                        <Slider Style="{StaticResource HSlider}" Minimum="-12" Maximum="9" SmallChange="0.5" LargeChange="2"
+                                                AutomationProperties.Name="Subwoofer level" Value="{Binding SubwooferDb}" />
+                                        <TextBlock Grid.Column="1" Text="{Binding SubwooferDb, StringFormat={}{0:+0.0;-0.0;0.0} dB}" Style="{StaticResource speaker-value}" />
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Back row: the rear pair, behind the listener -->
+                            <Border Grid.Row="2" Grid.Column="1" Style="{StaticResource SpeakerCard}">
+                                <StackPanel>
+                                    <TextBlock Text="REAR SPEAKERS" Style="{StaticResource section-label}"
+                                               ToolTip="Room sound from behind you: the difference between left and right, a few milliseconds later." />
+                                    <Grid Margin="0,6,0,0"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="64" /></Grid.ColumnDefinitions>
+                                        <Slider Style="{StaticResource HSlider}" Minimum="0" Maximum="1" SmallChange="0.05" LargeChange="0.1"
+                                                AutomationProperties.Name="Rear speaker level" Value="{Binding RearLevel}" />
+                                        <TextBlock Grid.Column="1" Text="{Binding RearLevel, StringFormat={}{0:P0}}" Style="{StaticResource speaker-value}" />
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+                    </Grid>
+
+                    <Grid Grid.Row="2" Margin="0,16,0,0">
+                        <Button Content="Reset speakers" Padding="12,6" HorizontalAlignment="Left" Click="ResetSpeakers_Click"
+                                ToolTip="Every speaker back to its neutral level." />
+                        <Button x:Name="SpeakerLayoutDone" Content="Done" Style="{StaticResource AccentButton}" HorizontalAlignment="Right"
+                                Click="SpeakerLayoutDone_Click" IsDefault="True" />
+                    </Grid>
+                </Grid>
+            </Border>
         </Grid>
     </Grid>
 </Window>
